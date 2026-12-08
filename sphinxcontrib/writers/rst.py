@@ -278,7 +278,48 @@ class RstTranslator(nodes.NodeVisitor):
         self.end_state()
 
     def visit_figure(self, node):
+        first = node[0] if len(node) else None
+        image = first
+        target = None
+        if isinstance(first, nodes.reference) and len(first) == 1:
+            image = first[0]
+            target = first.get('refuri')
+            if target is None and first.get('refid'):
+                target = '#' + first['refid']
+        if not isinstance(image, nodes.image) or 'uri' not in image:
+            self.new_state(self.indent)
+            return
+
+        lines = ['.. figure:: ' + escape_uri(image['uri'])]
+        options = [(key, image.get(key)) for key in ('alt', 'height', 'width', 'scale')]
+        options.extend([
+            ('target', target), ('class', ' '.join(image['classes'])),
+            ('figclass', ' '.join(node['classes'])), ('figwidth', node.get('width')),
+            ('align', node.get('align')),
+        ])
+        names = node['names'] or image['names']
+        if names:
+            options.append(('name', names[0]))
+        for key, value in options:
+            if value is not None and (value != '' or key == 'alt'):
+                lines.append('   :%s: %s' % (key, ' '.join(str(value).splitlines())))
+        self.new_state(0)
+        self.add_text(self.nl.join(lines))
+        self.end_state(wrap=False)
+
         self.new_state(self.indent)
+        for child in node.children[1:]:
+            if isinstance(child, nodes.legend):
+                if not isinstance(node[1], nodes.caption):
+                    self.new_state(0)
+                    self.add_text('..')
+                    self.end_state()
+                for block in child:
+                    block.walkabout(self)
+            else:
+                child.walkabout(self)
+        self.end_state()
+        raise nodes.SkipNode
     def depart_figure(self, node):
         self.end_state()
 
